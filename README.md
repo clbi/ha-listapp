@@ -3,7 +3,7 @@
 [![Validera](https://github.com/clbi/ha-listapp/actions/workflows/validate.yml/badge.svg)](https://github.com/clbi/ha-listapp/actions/workflows/validate.yml)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 
-Visa och jobba med dina handlingslistor från [Listapp]([https://github.com/clbi/Listapp](https://listapp-black.vercel.app/))
+Visa och jobba med dina handlingslistor från [Listapp](https://listapp-black.vercel.app/)
 i Home Assistant.
 
 ## Installation

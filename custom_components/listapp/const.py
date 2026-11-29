@@ -16,3 +16,6 @@ CONF_CODE: Final = "code"
 CONF_USER_ID: Final = "user_id"
 CONF_REFRESH_TOKEN: Final = "refresh_token"
 CONF_LISTS: Final = "lists"
+
+# Adressen som Listapp-kortet serveras på.
+CARD_URL: Final = "/listapp/listapp-card.js"

@@ -3,9 +3,6 @@
 Visa och jobba med dina handlingslistor från [Listapp](https://github.com/clbi/Listapp)
 i Home Assistant.
 
-> Under utveckling. Inloggning och handlingslistor som att göra-listor finns på
-> plats; ett eget dashboardkort kommer i nästa steg.
-
 ## Installation
 
 ### HACS (anpassat repo)
@@ -37,6 +34,28 @@ tjänsterna `todo.add_item`, `todo.update_item`, `todo.remove_item` och
 - Dra varor i en annan ordning; ordningen är densamma som i appen.
 - Ändringar du gör i HA skickas direkt. Ändringar från appen syns i HA inom 30 sekunder.
 - Tas listan bort i appen, eller lämnar du den, blir entiteten otillgänglig.
+
+## Dashboardkort
+
+Integrationen har ett eget kort som laddas automatiskt, du behöver inte lägga
+till någon resurs. Välj **Listapp** i kortväljaren, eller skriv:
+
+```yaml
+type: custom:listapp-card
+title: Handla
+```
+
+Kortet visar alla dina Listapp-listor med flikar för att byta lista, ett fält för
+att lägga till varor, avbockning med ett tryck och en knapp som tar bort allt
+avbockat.
+
+| Inställning | Standard | Vad den gör |
+| --- | --- | --- |
+| `title` | ingen | Rubrik överst i kortet |
+| `entities` | alla Listapp-listor | Vilka listor som ska visas, t.ex. `[todo.listapp_coop]` |
+| `show_completed` | `true` | Visa avbockade varor |
+
+Ser du inte kortet direkt efter installationen, ladda om sidan i webbläsaren.
 
 ## Hur det fungerar
 

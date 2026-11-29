@@ -1,7 +1,13 @@
 {
   "domain": "listapp",
   "name": "Listapp",
-  "codeowners": ["@clbi"],
+  "after_dependencies": [
+    "frontend",
+    "http"
+  ],
+  "codeowners": [
+    "@clbi"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/clbi/ha-listapp",
   "integration_type": "service",

@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Log in to Listapp",
+        "description": "Enter the email address you use in Listapp. We will send you a six-digit login code.",
+        "data": { "email": "Email" }
+      },
+      "code": {
+        "title": "Enter the code",
+        "description": "A login code was sent to {email}. Enter it below.",
+        "data": { "code": "Code" }
+      },
+      "lists": {
+        "title": "Choose shopping lists",
+        "description": "Choose which shopping lists to show in Home Assistant.",
+        "data": { "lists": "Shopping lists" }
+      },
+      "reauth_confirm": {
+        "title": "Log in again",
+        "description": "The login for {email} has expired. Submit to get a new code by email."
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Listapp. Try again in a moment.",
+      "invalid_auth": "Login failed.",
+      "invalid_code": "The code is wrong or has expired.",
+      "no_account": "There is no Listapp account for this email address. Create one in the app first.",
+      "rate_limited": "Too many attempts. Wait a minute and try again.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This Listapp account is already set up.",
+      "no_lists": "You have no shopping lists in Listapp yet. Create one in the app and try again.",
+      "reauth_successful": "Logged in again.",
+      "wrong_account": "You logged in with a different Listapp account than before."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Choose shopping lists",
+        "description": "Choose which shopping lists to show in Home Assistant.",
+        "data": { "lists": "Shopping lists" }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Could not reach Listapp. Try again in a moment."
+    }
+  }
+}

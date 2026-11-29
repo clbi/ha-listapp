@@ -1,5 +1,8 @@
 # Listapp för Home Assistant
 
+[![Validera](https://github.com/clbi/ha-listapp/actions/workflows/validate.yml/badge.svg)](https://github.com/clbi/ha-listapp/actions/workflows/validate.yml)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+
 Visa och jobba med dina handlingslistor från [Listapp](https://github.com/clbi/Listapp)
 i Home Assistant.
 
@@ -71,3 +74,17 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements_test.txt
 pytest
 ```
+
+GitHub Actions kör testerna, hassfest och HACS-valideringen vid varje push och
+pull request.
+
+## Släppa en ny version
+
+1. Höj `version` i `custom_components/listapp/manifest.json` (och `VERSION` i
+   `frontend/listapp-card.js`).
+2. Skapa en release på GitHub med taggen `vX.Y.Z`. HACS visar den som en
+   uppdatering.
+
+## Licens
+
+MIT

@@ -5,16 +5,15 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import ListappAuthError, ListappClient, ListappError, Session
+from .api import ListappClient, Session
 from .const import CONF_REFRESH_TOKEN, SUPABASE_KEY, SUPABASE_URL
+from .coordinator import ListappCoordinator
 
-# Plattformarna (todo) läggs till i nästa steg.
-PLATFORMS: list[Platform] = []
+PLATFORMS: list[Platform] = [Platform.TODO]
 
-type ListappConfigEntry = ConfigEntry[ListappClient]
+type ListappConfigEntry = ConfigEntry[ListappCoordinator]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ListappConfigEntry) -> bool:
@@ -35,14 +34,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ListappConfigEntry) -> b
         entry.data[CONF_REFRESH_TOKEN],
         on_token_update=save_token,
     )
-    try:
-        await client.get_shopping_lists()
-    except ListappAuthError as err:
-        raise ConfigEntryAuthFailed(str(err)) from err
-    except ListappError as err:
-        raise ConfigEntryNotReady(str(err)) from err
+    coordinator = ListappCoordinator(hass, entry, client)
+    await coordinator.async_config_entry_first_refresh()
 
-    entry.runtime_data = client
+    entry.runtime_data = coordinator
     loaded_options = dict(entry.options)
 
     async def options_updated(hass: HomeAssistant, entry: ListappConfigEntry) -> None:

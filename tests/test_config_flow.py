@@ -25,6 +25,7 @@ def mock_login(aioclient_mock, lists=LISTS) -> None:
     aioclient_mock.post(f"{AUTH}/otp", json={})
     aioclient_mock.post(f"{AUTH}/verify", json=token_response("refresh-1", "access-1"))
     aioclient_mock.get(f"{REST}/lists", json=lists)
+    aioclient_mock.get(f"{REST}/items", json=[])
 
 
 def make_entry(hass, refresh="refresh-1") -> MockConfigEntry:
@@ -112,6 +113,7 @@ async def test_setup_saves_rotated_token(hass, aioclient_mock) -> None:
     entry = make_entry(hass)
     aioclient_mock.post(TOKEN_URL, json=token_response("refresh-2"))
     aioclient_mock.get(f"{REST}/lists", json=LISTS)
+    aioclient_mock.get(f"{REST}/items", json=[])
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
@@ -147,6 +149,7 @@ async def test_options_flow(hass, aioclient_mock) -> None:
     entry = make_entry(hass)
     aioclient_mock.post(TOKEN_URL, json=token_response())
     aioclient_mock.get(f"{REST}/lists", json=LISTS)
+    aioclient_mock.get(f"{REST}/items", json=[])
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 

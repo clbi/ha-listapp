@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Logga in i Listapp",
+        "description": "Ange e-postadressen du använder i Listapp. Du får en sexsiffrig inloggningskod.",
+        "data": { "email": "E-post" }
+      },
+      "code": {
+        "title": "Ange koden",
+        "description": "En inloggningskod har skickats till {email}. Skriv in den här.",
+        "data": { "code": "Kod" }
+      },
+      "lists": {
+        "title": "Välj handlingslistor",
+        "description": "Välj vilka handlingslistor som ska synas i Home Assistant.",
+        "data": { "lists": "Handlingslistor" }
+      },
+      "reauth_confirm": {
+        "title": "Logga in igen",
+        "description": "Inloggningen för {email} har gått ut. Skicka för att få en ny kod via e-post."
+      }
+    },
+    "error": {
+      "cannot_connect": "Det gick inte att nå Listapp. Försök igen om en stund.",
+      "invalid_auth": "Inloggningen misslyckades.",
+      "invalid_code": "Koden är fel eller har gått ut.",
+      "no_account": "Det finns inget Listapp-konto för den här e-postadressen. Skapa ett i appen först.",
+      "rate_limited": "För många försök. Vänta en minut och försök igen.",
+      "unknown": "Oväntat fel."
+    },
+    "abort": {
+      "already_configured": "Det här Listapp-kontot är redan inlagt.",
+      "no_lists": "Du har inga handlingslistor i Listapp än. Skapa en i appen och försök igen.",
+      "reauth_successful": "Inloggad igen.",
+      "wrong_account": "Du loggade in med ett annat Listapp-konto än förut."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Välj handlingslistor",
+        "description": "Välj vilka handlingslistor som ska synas i Home Assistant.",
+        "data": { "lists": "Handlingslistor" }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Det gick inte att nå Listapp. Försök igen om en stund."
+    }
+  }
+}

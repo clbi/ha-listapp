@@ -230,7 +230,7 @@ class ListappOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(data={CONF_LISTS: user_input.get(CONF_LISTS, [])})
 
-        client: ListappClient = self.config_entry.runtime_data
+        client: ListappClient = self.config_entry.runtime_data.client
         try:
             lists = await client.get_shopping_lists()
         except ListappError:

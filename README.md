@@ -3,8 +3,8 @@
 Visa och jobba med dina handlingslistor från [Listapp](https://github.com/clbi/Listapp)
 i Home Assistant.
 
-> Under utveckling. Inloggning och val av listor finns på plats; listorna som
-> att göra-entiteter och ett eget dashboardkort kommer i nästa steg.
+> Under utveckling. Inloggning och handlingslistor som att göra-listor finns på
+> plats; ett eget dashboardkort kommer i nästa steg.
 
 ## Installation
 
@@ -25,6 +25,18 @@ Kopiera `custom_components/listapp` till `config/custom_components/` och starta 
 3. Skriv in koden och välj vilka handlingslistor som ska synas.
 
 Du kan byta listor senare under integrationens **Konfigurera**.
+
+## Vad du får
+
+Varje vald handlingslista blir en att göra-lista (`todo.*`) som syns under
+**Att göra** i sidomenyn och fungerar med HA:s inbyggda att göra-kort och
+tjänsterna `todo.add_item`, `todo.update_item`, `todo.remove_item` och
+`todo.remove_completed_items`.
+
+- Lägg till, byt namn, skriv en anteckning, bocka av och ta bort varor.
+- Dra varor i en annan ordning; ordningen är densamma som i appen.
+- Ändringar du gör i HA skickas direkt. Ändringar från appen syns i HA inom 30 sekunder.
+- Tas listan bort i appen, eller lämnar du den, blir entiteten otillgänglig.
 
 ## Hur det fungerar
 

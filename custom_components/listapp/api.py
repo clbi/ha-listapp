@@ -337,8 +337,9 @@ class ListappClient:
         note: str | None = None,
         checked: bool | None = None,
         clear_note: bool = False,
+        position: int | None = None,
     ) -> None:
-        """Ändra namn, anteckning eller avbockning. Databasen sparar vem som bockade av."""
+        """Ändra namn, anteckning, avbockning eller plats. Databasen sparar vem som bockade av."""
         patch: dict[str, Any] = {}
         if title is not None:
             patch["title"] = title.strip()
@@ -346,6 +347,8 @@ class ListappClient:
             patch["note"] = note.strip() if note and note.strip() else None
         if checked is not None:
             patch["checked_at"] = datetime.now(UTC).isoformat() if checked else None
+        if position is not None:
+            patch["position"] = position
         if not patch:
             return
         await self._rest("PATCH", "items", params={"id": f"eq.{item_id}"}, json=patch)

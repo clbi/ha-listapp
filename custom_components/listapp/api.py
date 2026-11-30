@@ -2,7 +2,8 @@
 
 Integrationen pratar direkt med Supabase: GoTrue för inloggning och PostgREST för
 data. Allt går som den inloggade användaren, så databasens regler (RLS) gäller
-precis som i appen. Klienten känner bara till handlingslistor.
+precis som i appen. Klienten känner till handlingslistor och att göra-listor;
+önskelistor hämtas aldrig, så inga avbockningar i dem kan läcka till ägaren.
 """
 
 from __future__ import annotations
@@ -22,7 +23,6 @@ _LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
 # Förnya åtkomsttoken så här många sekunder innan den går ut.
 TOKEN_MARGIN = 60
-MAX_POSITION = 2_147_483_647
 
 
 class ListappError(Exception):
@@ -39,6 +39,10 @@ class ListappAuthError(ListappError):
 
 class ListappInvalidCodeError(ListappAuthError):
     """Koden är fel eller har gått ut."""
+
+
+class ListappInvalidPasswordError(ListappAuthError):
+    """Fel e-post eller lösenord."""
 
 
 class ListappNoAccountError(ListappAuthError):
@@ -60,23 +64,43 @@ class Session:
     expires_at: float
 
 
+# Listtyper som går att använda i Home Assistant. Önskelistor ("wish") är
+# medvetet uteslutna: där ska ägaren inte se vad andra har bockat av.
+KIND_SHOPPING = "shopping"
+KIND_TODO = "todo"
+SUPPORTED_KINDS = (KIND_SHOPPING, KIND_TODO)
+
+
 @dataclass(frozen=True, slots=True)
-class ShoppingList:
-    """En handlingslista."""
+class ListappList:
+    """En handlingslista eller att göra-lista."""
 
     id: str
     title: str
+    kind: str = KIND_SHOPPING
 
 
 @dataclass(frozen=True, slots=True)
 class Item:
-    """En vara i en handlingslista."""
+    """En vara eller uppgift i en lista."""
 
     id: str
     title: str
     note: str | None
     checked: bool
     position: int
+    assigned_to: str | None = None
+
+
+def _item_from(row: dict[str, Any]) -> Item:
+    return Item(
+        id=row["id"],
+        title=row["title"],
+        note=row.get("note"),
+        checked=row.get("checked_at") is not None,
+        position=row.get("position") or 0,
+        assigned_to=row.get("assigned_to"),
+    )
 
 
 def _error_text(data: Any) -> str:
@@ -104,7 +128,7 @@ def _session_from(data: dict[str, Any]) -> Session:
 
 
 class ListappAuth:
-    """Inloggning med engångskod via e-post (Supabase GoTrue)."""
+    """Inloggning med lösenord eller engångskod via e-post (Supabase GoTrue)."""
 
     def __init__(self, session: aiohttp.ClientSession, url: str, key: str) -> None:
         self._session = session
@@ -129,6 +153,8 @@ class ListappAuth:
             raise ListappConnectionError(str(err)) from err
 
         text = _error_text(data).lower()
+        if "invalid_credentials" in text or "invalid login credentials" in text:
+            raise ListappInvalidPasswordError(text)
         if resp.status == 429 or "rate_limit" in text or "rate limit" in text:
             raise ListappRateLimitError(text)
         if "signups not allowed" in text or "otp_disabled" in text or "user_not_found" in text:
@@ -138,6 +164,13 @@ class ListappAuth:
         if resp.status in (400, 401, 403, 422):
             raise ListappAuthError(text)
         raise ListappConnectionError(f"{resp.status}: {text}")
+
+    async def sign_in_password(self, email: str, password: str) -> Session:
+        """Logga in med e-post och lösenord, som i appen."""
+        data = await self._post(
+            "token?grant_type=password", {"email": email.strip(), "password": password}
+        )
+        return _session_from(data)
 
     async def request_code(self, email: str) -> None:
         """Skicka en engångskod till e-postadressen. Skapar inget nytt konto."""
@@ -166,7 +199,7 @@ TokenCallback = Callable[[Session], Awaitable[None] | None]
 
 
 class ListappClient:
-    """Läser och ändrar handlingslistor som den inloggade användaren."""
+    """Läser och ändrar listor som den inloggade användaren."""
 
     def __init__(
         self,
@@ -270,21 +303,24 @@ class ListappClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             raise ListappConnectionError(str(err)) from err
 
-    async def get_shopping_lists(self) -> list[ShoppingList]:
-        """Alla handlingslistor som användaren äger eller är medlem i."""
+    async def get_lists(self) -> list[ListappList]:
+        """Alla handlingslistor och att göra-listor som användaren äger eller är med i."""
         rows = await self._rest(
             "GET",
             "lists",
             params={
-                "select": "id,title",
-                "kind": "eq.shopping",
+                "select": "id,title,kind",
+                "kind": f"in.({','.join(SUPPORTED_KINDS)})",
                 "order": "title.asc",
             },
         )
-        return [ShoppingList(id=r["id"], title=r["title"]) for r in rows]
+        return [
+            ListappList(id=r["id"], title=r["title"], kind=r.get("kind") or KIND_SHOPPING)
+            for r in rows
+        ]
 
     async def get_items(self, list_ids: list[str]) -> dict[str, list[Item]]:
-        """Varorna i de angivna listorna, i samma ordning som i appen."""
+        """Sakerna i de angivna listorna, i samma ordning som i appen."""
         result: dict[str, list[Item]] = {list_id: [] for list_id in list_ids}
         if not list_ids:
             return result
@@ -292,42 +328,27 @@ class ListappClient:
             "GET",
             "items",
             params={
-                "select": "id,list_id,title,note,checked_at,position",
+                "select": "id,list_id,title,note,checked_at,position,assigned_to",
                 "list_id": f"in.({','.join(list_ids)})",
                 "order": "position.asc,created_at.asc",
             },
         )
         for row in rows:
-            result.setdefault(row["list_id"], []).append(
-                Item(
-                    id=row["id"],
-                    title=row["title"],
-                    note=row.get("note"),
-                    checked=row.get("checked_at") is not None,
-                    position=row.get("position") or 0,
-                )
-            )
+            result.setdefault(row["list_id"], []).append(_item_from(row))
         return result
 
+    async def get_people(self, list_id: str) -> dict[str, str]:
+        """Namn på alla som är med i listan (ägaren och medlemmar), per användar-id."""
+        rows = await self._rest("POST", "rpc/list_people", json={"p_list_id": list_id})
+        return {r["user_id"]: r["name"] for r in rows or []}
+
     async def add_item(self, list_id: str, title: str, note: str | None = None) -> Item:
-        """Lägg till en vara sist i listan."""
-        payload: dict[str, Any] = {
-            "list_id": list_id,
-            "title": title.strip(),
-            # Samma ordningsnyckel som appen använder för nya varor.
-            "position": int(time.time() * 1000) % MAX_POSITION,
-        }
+        """Lägg till sist i listan. Databasen sätter platsen (största + 1000)."""
+        payload: dict[str, Any] = {"list_id": list_id, "title": title.strip()}
         if note and note.strip():
             payload["note"] = note.strip()
         rows = await self._rest("POST", "items", json=payload)
-        row = rows[0]
-        return Item(
-            id=row["id"],
-            title=row["title"],
-            note=row.get("note"),
-            checked=row.get("checked_at") is not None,
-            position=row.get("position") or 0,
-        )
+        return _item_from(rows[0])
 
     async def update_item(
         self,

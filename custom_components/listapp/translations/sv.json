@@ -3,22 +3,32 @@
     "step": {
       "user": {
         "title": "Logga in i Listapp",
-        "description": "Ange e-postadressen du använder i Listapp. Du får en sexsiffrig inloggningskod.",
-        "data": { "email": "E-post" }
+        "description": "Ange e-post och lösenord som du använder i Listapp. Lämna lösenordet tomt om du hellre vill få en sexsiffrig inloggningskod via e-post.",
+        "data": {
+          "email": "E-post",
+          "password": "Lösenord (valfritt)"
+        }
       },
       "code": {
         "title": "Ange koden",
         "description": "En inloggningskod har skickats till {email}. Skriv in den här.",
-        "data": { "code": "Kod" }
+        "data": {
+          "code": "Kod"
+        }
       },
       "lists": {
-        "title": "Välj handlingslistor",
-        "description": "Välj vilka handlingslistor som ska synas i Home Assistant.",
-        "data": { "lists": "Handlingslistor" }
+        "title": "Välj listor",
+        "description": "Välj vilka handlingslistor och att göra-listor som ska synas i Home Assistant. Önskelistor visas inte, så att du aldrig ser vad andra har bockat av.",
+        "data": {
+          "lists": "Listor"
+        }
       },
       "reauth_confirm": {
         "title": "Logga in igen",
-        "description": "Inloggningen för {email} har gått ut. Skicka för att få en ny kod via e-post."
+        "description": "Inloggningen för {email} har gått ut, till exempel för att lösenordet har bytts. Ange ditt lösenord, eller lämna fältet tomt för att få en ny kod via e-post.",
+        "data": {
+          "password": "Lösenord (valfritt)"
+        }
       }
     },
     "error": {
@@ -27,11 +37,12 @@
       "invalid_code": "Koden är fel eller har gått ut.",
       "no_account": "Det finns inget Listapp-konto för den här e-postadressen. Skapa ett i appen först.",
       "rate_limited": "För många försök. Vänta en minut och försök igen.",
-      "unknown": "Oväntat fel."
+      "unknown": "Oväntat fel.",
+      "invalid_password": "Fel e-post eller lösenord."
     },
     "abort": {
       "already_configured": "Det här Listapp-kontot är redan inlagt.",
-      "no_lists": "Du har inga handlingslistor i Listapp än. Skapa en i appen och försök igen.",
+      "no_lists": "Du har inga handlingslistor eller att göra-listor i Listapp än. Skapa en i appen och försök igen.",
       "reauth_successful": "Inloggad igen.",
       "wrong_account": "Du loggade in med ett annat Listapp-konto än förut."
     }
@@ -39,9 +50,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Välj handlingslistor",
-        "description": "Välj vilka handlingslistor som ska synas i Home Assistant.",
-        "data": { "lists": "Handlingslistor" }
+        "title": "Välj listor",
+        "description": "Välj vilka handlingslistor och att göra-listor som ska synas i Home Assistant.",
+        "data": {
+          "lists": "Listor"
+        }
       }
     },
     "abort": {

@@ -23,7 +23,7 @@ async def test_card_is_registered(hass: HomeAssistant, monkeypatch) -> None:
     (config,) = hass.http.async_register_static_paths.call_args.args[0]
     assert config.url_path == CARD_URL
     assert config.path == str(CARD_FILE)
-    assert added == [f"{CARD_URL}?v=0.1.0"]
+    assert added == [f"{CARD_URL}?v=0.2.0"]
     assert CARD_FILE.is_file()
 
 

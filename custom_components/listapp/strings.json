@@ -3,22 +3,32 @@
     "step": {
       "user": {
         "title": "Log in to Listapp",
-        "description": "Enter the email address you use in Listapp. We will send you a six-digit login code.",
-        "data": { "email": "Email" }
+        "description": "Enter the email and password you use in Listapp. Leave the password empty to get a six-digit login code by email instead.",
+        "data": {
+          "email": "Email",
+          "password": "Password (optional)"
+        }
       },
       "code": {
         "title": "Enter the code",
         "description": "A login code was sent to {email}. Enter it below.",
-        "data": { "code": "Code" }
+        "data": {
+          "code": "Code"
+        }
       },
       "lists": {
-        "title": "Choose shopping lists",
-        "description": "Choose which shopping lists to show in Home Assistant.",
-        "data": { "lists": "Shopping lists" }
+        "title": "Choose lists",
+        "description": "Choose which shopping lists and to-do lists to show in Home Assistant. Wish lists are not shown, so you never see what others have checked off.",
+        "data": {
+          "lists": "Lists"
+        }
       },
       "reauth_confirm": {
         "title": "Log in again",
-        "description": "The login for {email} has expired. Submit to get a new code by email."
+        "description": "The login for {email} has expired, for example because the password was changed. Enter your password, or leave it empty to get a new code by email.",
+        "data": {
+          "password": "Password (optional)"
+        }
       }
     },
     "error": {
@@ -27,11 +37,12 @@
       "invalid_code": "The code is wrong or has expired.",
       "no_account": "There is no Listapp account for this email address. Create one in the app first.",
       "rate_limited": "Too many attempts. Wait a minute and try again.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "invalid_password": "Wrong email or password."
     },
     "abort": {
       "already_configured": "This Listapp account is already set up.",
-      "no_lists": "You have no shopping lists in Listapp yet. Create one in the app and try again.",
+      "no_lists": "You have no shopping lists or to-do lists in Listapp yet. Create one in the app and try again.",
       "reauth_successful": "Logged in again.",
       "wrong_account": "You logged in with a different Listapp account than before."
     }
@@ -39,9 +50,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Choose shopping lists",
-        "description": "Choose which shopping lists to show in Home Assistant.",
-        "data": { "lists": "Shopping lists" }
+        "title": "Choose lists",
+        "description": "Choose which shopping lists and to-do lists to show in Home Assistant.",
+        "data": {
+          "lists": "Lists"
+        }
       }
     },
     "abort": {

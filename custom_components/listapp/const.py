@@ -13,6 +13,7 @@ SUPABASE_KEY: Final = "sb_publishable_iMcOUUtt1m4Avf7O8HqRgA_BZFa2Ihk"
 
 CONF_EMAIL: Final = "email"
 CONF_CODE: Final = "code"
+CONF_PASSWORD: Final = "password"
 CONF_USER_ID: Final = "user_id"
 CONF_REFRESH_TOKEN: Final = "refresh_token"
 CONF_LISTS: Final = "lists"

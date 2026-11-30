@@ -1,7 +1,7 @@
 /*
  * Listapp-kort för Home Assistant.
  *
- * Visar en eller flera handlingslistor från Listapp-integrationen med flikar för
+ * Visar en eller flera handlingslistor och att göra-listor från Listapp-integrationen med flikar för
  * att byta lista, ett fält för att lägga till varor, avbockning med ett tryck och
  * en knapp som tar bort allt avbockat. Kortet använder bara HA:s vanliga
  * att göra-API (todo/item/subscribe och todo-tjänsterna).
@@ -13,11 +13,12 @@
  *   show_completed: true
  */
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const TEXT = {
   sv: {
     add: "Lägg till vara",
+    addTask: "Lägg till uppgift",
     addButton: "Lägg till",
     clear: "Ta bort avbockade",
     done: "Avbockade",
@@ -29,6 +30,7 @@ const TEXT = {
   },
   en: {
     add: "Add item",
+    addTask: "Add task",
     addButton: "Add",
     clear: "Remove checked",
     done: "Checked",
@@ -223,6 +225,8 @@ class ListappCard extends HTMLElement {
 
   _itemHtml(item) {
     const done = item.status === "completed";
+    // Att göra-listor: vem uppgiften är tilldelad, från entitetens attribut.
+    const assignee = this._hass.states[this._active]?.attributes?.assignees?.[item.uid];
     return `<li class="item${done ? " done" : ""}">
       <button class="check" data-toggle="${escapeHtml(item.uid)}" role="checkbox"
         aria-checked="${done}" aria-label="${escapeHtml(item.summary)}">
@@ -230,6 +234,7 @@ class ListappCard extends HTMLElement {
         <span class="text">
           <span class="summary">${escapeHtml(item.summary)}</span>
           ${item.description ? `<span class="note">${escapeHtml(item.description)}</span>` : ""}
+          ${assignee ? `<span class="assignee">${escapeHtml(assignee)}</span>` : ""}
         </span>
       </button>
       <button class="remove" data-remove="${escapeHtml(item.uid)}" title="${this._t.remove}"
@@ -257,10 +262,12 @@ class ListappCard extends HTMLElement {
     } else {
       const open = this._items.filter((i) => i.status !== "completed");
       const done = this._items.filter((i) => i.status === "completed");
+      const isTodo = this._hass.states[this._active]?.attributes?.list_kind === "todo";
+      const placeholder = isTodo ? t.addTask : t.add;
       body = `
         <form class="add">
-          <input id="new" type="text" autocomplete="off" placeholder="${t.add}"
-            aria-label="${t.add}" value="${escapeHtml(draft)}">
+          <input id="new" type="text" autocomplete="off" placeholder="${placeholder}"
+            aria-label="${placeholder}" value="${escapeHtml(draft)}">
           <button type="submit" class="add-button">${t.addButton}</button>
         </form>
         ${this._error ? `<p class="error" role="alert">${escapeHtml(this._error)}</p>` : ""}
@@ -362,6 +369,11 @@ const STYLE = `
   .text { display: flex; flex-direction: column; min-width: 0; }
   .summary { font-size: 16px; overflow-wrap: anywhere; }
   .note { font-size: 13px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+  .assignee {
+    align-self: flex-start; margin-top: 2px; padding: 1px 8px; border-radius: 10px;
+    font-size: 12px; color: var(--primary-color);
+    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
+  }
   .done .summary { text-decoration: line-through; color: var(--secondary-text-color); }
   .remove {
     flex: none; width: 36px; height: 36px; border: none; background: none; cursor: pointer;

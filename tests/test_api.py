@@ -12,6 +12,7 @@ from custom_components.listapp.api import (
     ListappAuthError,
     ListappClient,
     ListappInvalidCodeError,
+    ListappInvalidPasswordError,
     ListappNoAccountError,
     ListappRateLimitError,
 )
@@ -52,6 +53,43 @@ async def test_verify_code(hass, aioclient_mock) -> None:
     assert aioclient_mock.mock_calls[0][2]["token"] == "123456"
 
 
+async def test_sign_in_password(hass, aioclient_mock) -> None:
+    aioclient_mock.post(f"{AUTH}/token?grant_type=password", json=token_response())
+    auth = ListappAuth(async_get_clientsession(hass), SUPABASE_URL, SUPABASE_KEY)
+    login = await auth.sign_in_password(" claes@example.com ", "hemligt123")
+    assert login.user_id == USER_ID
+    assert aioclient_mock.mock_calls[0][2] == {"email": "claes@example.com", "password": "hemligt123"}
+
+
+async def test_sign_in_wrong_password(hass, aioclient_mock) -> None:
+    aioclient_mock.post(
+        f"{AUTH}/token?grant_type=password", status=400,
+        json={"code": 400, "error_code": "invalid_credentials", "msg": "Invalid login credentials"},
+    )
+    auth = ListappAuth(async_get_clientsession(hass), SUPABASE_URL, SUPABASE_KEY)
+    with pytest.raises(ListappInvalidPasswordError):
+        await auth.sign_in_password("claes@example.com", "fel")
+
+
+async def test_lists_with_kind_and_people(hass, aioclient_mock) -> None:
+    client = ListappClient(
+        async_get_clientsession(hass), SUPABASE_URL, SUPABASE_KEY, "r", access_token="a", expires_at=9e12
+    )
+    aioclient_mock.get(
+        f"{REST}/lists",
+        json=[{"id": LIST_A, "title": "Coop", "kind": "shopping"}, {"id": LIST_B, "title": "Städa", "kind": "todo"}],
+    )
+    lists = await client.get_lists()
+    assert [(sl.title, sl.kind) for sl in lists] == [("Coop", "shopping"), ("Städa", "todo")]
+
+    aioclient_mock.post(
+        f"{REST}/rpc/list_people",
+        json=[{"user_id": USER_ID, "name": "Claes", "is_owner": True}],
+    )
+    assert await client.get_people(LIST_B) == {USER_ID: "Claes"}
+    assert aioclient_mock.mock_calls[-1][2] == {"p_list_id": LIST_B}
+
+
 async def test_verify_wrong_code(hass, aioclient_mock) -> None:
     aioclient_mock.post(
         f"{AUTH}/verify",
@@ -71,17 +109,17 @@ async def test_client_refreshes_and_reports_new_token(hass, aioclient_mock) -> N
         async_get_clientsession(hass), SUPABASE_URL, SUPABASE_KEY, "refresh-1",
         on_token_update=lambda login: saved.append(login.refresh_token),
     )
-    lists = await client.get_shopping_lists()
+    lists = await client.get_lists()
     assert [sl.title for sl in lists] == ["Coop", "Hemma"]
     assert saved == ["refresh-2"]
     assert client.refresh_token == "refresh-2"
     assert aioclient_mock.mock_calls[0][2] == {"refresh_token": "refresh-1"}
     method, url, _, headers = aioclient_mock.mock_calls[1]
-    assert url.query["kind"] == "eq.shopping"
+    assert url.query["kind"] == "in.(shopping,todo)"
     assert headers["Authorization"] == "Bearer access-2"
 
     # Token är fortfarande giltig: ingen ny förnyelse.
-    await client.get_shopping_lists()
+    await client.get_lists()
     assert aioclient_mock.call_count == 3
 
 
@@ -93,7 +131,7 @@ async def test_client_invalid_refresh_token(hass, aioclient_mock) -> None:
     )
     client = ListappClient(async_get_clientsession(hass), SUPABASE_URL, SUPABASE_KEY, "gone")
     with pytest.raises(ListappAuthError):
-        await client.get_shopping_lists()
+        await client.get_lists()
 
 
 async def test_items_crud(hass, aioclient_mock) -> None:
@@ -121,7 +159,8 @@ async def test_items_crud(hass, aioclient_mock) -> None:
     item = await client.add_item(LIST_A, " Ost ")
     assert item.id == "i3"
     body = aioclient_mock.mock_calls[-1][2]
-    assert body["title"] == "Ost" and body["list_id"] == LIST_A and "note" not in body
+    # Platsen sätts av databasen så att nya saker hamnar sist, som i appen.
+    assert body == {"list_id": LIST_A, "title": "Ost"}
 
     aioclient_mock.patch(f"{REST}/items", json=[])
     await client.update_item("i1", checked=True)
@@ -143,7 +182,7 @@ async def test_retry_once_on_401(hass, aioclient_mock) -> None:
     aioclient_mock.get(f"{REST}/lists", status=401, text="JWT expired")
     aioclient_mock.post(f"{AUTH}/token?grant_type=refresh_token", json=token_response())
     with pytest.raises(ListappAuthError):
-        await client.get_shopping_lists()
+        await client.get_lists()
     # lists (401) -> token -> lists igen (401) -> fel
     assert [c[1].path for c in aioclient_mock.mock_calls] == [
         "/rest/v1/lists", "/auth/v1/token", "/rest/v1/lists",

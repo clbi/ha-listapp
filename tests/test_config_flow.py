@@ -66,6 +66,50 @@ async def test_full_flow(hass: HomeAssistant, aioclient_mock) -> None:
     assert result["result"].state is ConfigEntryState.LOADED
 
 
+async def test_password_flow(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.post(f"{AUTH}/token?grant_type=password", json=token_response("refresh-1", "access-1"))
+    aioclient_mock.get(f"{REST}/lists", json=LISTS)
+    aioclient_mock.get(f"{REST}/items", json=[])
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "claes@example.com", "password": "hemligt123"}
+    )
+    assert result["step_id"] == "lists"
+    # Ingen kod skickades.
+    assert not [c for c in aioclient_mock.mock_calls if c[1].path.endswith("/otp")]
+
+    aioclient_mock.post(TOKEN_URL, json=token_response())
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_LISTS: [LIST_A]})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_REFRESH_TOKEN] == "refresh-1"
+    assert "password" not in result["data"]
+
+
+async def test_wrong_password_can_retry(hass, aioclient_mock) -> None:
+    aioclient_mock.post(
+        f"{AUTH}/token?grant_type=password", status=400,
+        json={"error_code": "invalid_credentials", "msg": "Invalid login credentials"},
+    )
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "claes@example.com", "password": "fel"}
+    )
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "invalid_password"}
+
+
+async def test_password_login_already_configured(hass, aioclient_mock) -> None:
+    make_entry(hass)
+    aioclient_mock.post(f"{AUTH}/token?grant_type=password", json=token_response("refresh-1", "access-1"))
+    aioclient_mock.get(f"{REST}/lists", json=LISTS)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "claes@example.com", "password": "hemligt123"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
 async def test_wrong_code_can_retry(hass, aioclient_mock) -> None:
     aioclient_mock.post(f"{AUTH}/otp", json={})
     aioclient_mock.post(
@@ -161,4 +205,26 @@ async def test_options_flow(hass, aioclient_mock) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.options == {CONF_LISTS: [LIST_A, LIST_B]}
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_reauth_with_password(hass, aioclient_mock) -> None:
+    entry = make_entry(hass, refresh="gone")
+    aioclient_mock.post(
+        TOKEN_URL, status=400,
+        json={"error_code": "refresh_token_not_found", "msg": "Invalid Refresh Token"},
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    (flow,) = hass.config_entries.flow.async_progress()
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{AUTH}/token?grant_type=password", json=token_response("refresh-4", "access-4"))
+    aioclient_mock.post(TOKEN_URL, json=token_response("refresh-5"))
+    aioclient_mock.get(f"{REST}/lists", json=LISTS)
+    aioclient_mock.get(f"{REST}/items", json=[])
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"password": "hemligt123"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED

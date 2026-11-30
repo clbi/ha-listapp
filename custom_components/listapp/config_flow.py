@@ -1,4 +1,4 @@
-"""Inställningsflöde: logga in med kod via e-post och välj handlingslistor."""
+"""Inställningsflöde: logga in med lösenord eller kod via e-post och välj listor."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectOptionDict,
@@ -31,16 +32,19 @@ from .api import (
     ListappClient,
     ListappConnectionError,
     ListappError,
+    KIND_TODO,
     ListappInvalidCodeError,
+    ListappInvalidPasswordError,
+    ListappList,
     ListappNoAccountError,
     ListappRateLimitError,
     Session,
-    ShoppingList,
 )
 from .const import (
     CONF_CODE,
     CONF_EMAIL,
     CONF_LISTS,
+    CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
     CONF_USER_ID,
     DOMAIN,
@@ -50,13 +54,19 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+PASSWORD_SELECTOR = TextSelector(
+    TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
+)
 EMAIL_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_EMAIL): TextSelector(
             TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="email")
-        )
+        ),
+        # Tomt lösenord betyder: skicka en kod via e-post i stället.
+        vol.Optional(CONF_PASSWORD): PASSWORD_SELECTOR,
     }
 )
+REAUTH_SCHEMA = vol.Schema({vol.Optional(CONF_PASSWORD): PASSWORD_SELECTOR})
 CODE_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_CODE): TextSelector(
@@ -71,6 +81,8 @@ def _error_key(err: ListappError) -> str:
         return "rate_limited"
     if isinstance(err, ListappNoAccountError):
         return "no_account"
+    if isinstance(err, ListappInvalidPasswordError):
+        return "invalid_password"
     if isinstance(err, ListappInvalidCodeError):
         return "invalid_code"
     if isinstance(err, ListappConnectionError):
@@ -78,12 +90,16 @@ def _error_key(err: ListappError) -> str:
     return "invalid_auth"
 
 
-def _lists_schema(lists: list[ShoppingList], default: list[str]) -> vol.Schema:
+def _label(sl: ListappList) -> str:
+    return f"{sl.title} (att göra)" if sl.kind == KIND_TODO else sl.title
+
+
+def _lists_schema(lists: list[ListappList], default: list[str]) -> vol.Schema:
     return vol.Schema(
         {
             vol.Optional(CONF_LISTS, default=default): SelectSelector(
                 SelectSelectorConfig(
-                    options=[SelectOptionDict(value=sl.id, label=sl.title) for sl in lists],
+                    options=[SelectOptionDict(value=sl.id, label=_label(sl)) for sl in lists],
                     multiple=True,
                     mode=SelectSelectorMode.LIST,
                 )
@@ -100,7 +116,7 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._email: str = ""
         self._login: Session | None = None
-        self._lists: list[ShoppingList] = []
+        self._lists: list[ListappList] = []
 
     def _auth(self) -> ListappAuth:
         return ListappAuth(async_get_clientsession(self.hass), SUPABASE_URL, SUPABASE_KEY)
@@ -108,10 +124,13 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Fråga efter e-postadress och skicka en kod."""
+        """Fråga efter e-post och lösenord. Utan lösenord skickas en kod via e-post."""
         errors: dict[str, str] = {}
         if user_input is not None:
             self._email = user_input[CONF_EMAIL].strip().lower()
+            password = user_input.get(CONF_PASSWORD) or ""
+            if password:
+                return await self._password_login(password, "user", EMAIL_SCHEMA)
             try:
                 await self._auth().request_code(self._email)
             except ListappError as err:
@@ -133,31 +152,15 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                self._login = await self._auth().verify_code(
-                    self._email, user_input[CONF_CODE]
-                )
-                client = ListappClient.from_session(
-                    async_get_clientsession(self.hass),
-                    SUPABASE_URL,
-                    SUPABASE_KEY,
-                    self._login,
-                )
-                self._lists = await client.get_shopping_lists()
+                login = await self._auth().verify_code(self._email, user_input[CONF_CODE])
+                return await self._logged_in(login)
             except ListappError as err:
                 errors["base"] = _error_key(err)
+            except AbortFlow:
+                raise
             except Exception:
                 _LOGGER.exception("Oväntat fel vid inloggning")
                 errors["base"] = "unknown"
-            else:
-                await self.async_set_unique_id(self._login.user_id)
-                if self.source == "reauth":
-                    self._abort_if_unique_id_mismatch(reason="wrong_account")
-                    return self.async_update_reload_and_abort(
-                        self._get_reauth_entry(),
-                        data_updates={CONF_REFRESH_TOKEN: client.refresh_token},
-                    )
-                self._abort_if_unique_id_configured()
-                return await self.async_step_lists()
 
         return self.async_show_form(
             step_id="code",
@@ -166,10 +169,49 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"email": self._email},
         )
 
+    async def _password_login(
+        self, password: str, step_id: str, schema: vol.Schema
+    ) -> ConfigFlowResult:
+        """Logga in med lösenord, eller visa formuläret igen med ett fel."""
+        try:
+            login = await self._auth().sign_in_password(self._email, password)
+            return await self._logged_in(login)
+        except ListappError as err:
+            error = _error_key(err)
+        except AbortFlow:
+            raise
+        except Exception:
+            _LOGGER.exception("Oväntat fel vid inloggning")
+            error = "unknown"
+        suggested = {CONF_EMAIL: self._email} if step_id == "user" else {}
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            errors={"base": error},
+            description_placeholders={"email": self._email},
+        )
+
+    async def _logged_in(self, login: Session) -> ConfigFlowResult:
+        """Inloggningen gick igenom: hämta listorna, eller spara ny token vid reauth."""
+        self._login = login
+        client = ListappClient.from_session(
+            async_get_clientsession(self.hass), SUPABASE_URL, SUPABASE_KEY, login
+        )
+        self._lists = await client.get_lists()
+        await self.async_set_unique_id(login.user_id)
+        if self.source == "reauth":
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            return self.async_update_reload_and_abort(
+                self._get_reauth_entry(),
+                data_updates={CONF_REFRESH_TOKEN: client.refresh_token},
+            )
+        self._abort_if_unique_id_configured()
+        return await self.async_step_lists()
+
     async def async_step_lists(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Välj vilka handlingslistor som ska synas i Home Assistant."""
+        """Välj vilka listor som ska synas i Home Assistant."""
         assert self._login is not None
         if not self._lists:
             return self.async_abort(reason="no_lists")
@@ -198,9 +240,12 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Skicka en ny kod."""
+        """Logga in igen med lösenord, eller skicka en ny kod om fältet är tomt."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            password = user_input.get(CONF_PASSWORD) or ""
+            if password:
+                return await self._password_login(password, "reauth_confirm", REAUTH_SCHEMA)
             try:
                 await self._auth().request_code(self._email)
             except ListappError as err:
@@ -209,6 +254,7 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_code()
         return self.async_show_form(
             step_id="reauth_confirm",
+            data_schema=REAUTH_SCHEMA,
             errors=errors,
             description_placeholders={"email": self._email},
         )
@@ -221,18 +267,18 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ListappOptionsFlow(OptionsFlow):
-    """Välj om handlingslistor."""
+    """Välj om listor."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Visa alla handlingslistor med de valda förbockade."""
+        """Visa alla handlingslistor och att göra-listor med de valda förbockade."""
         if user_input is not None:
             return self.async_create_entry(data={CONF_LISTS: user_input.get(CONF_LISTS, [])})
 
         client: ListappClient = self.config_entry.runtime_data.client
         try:
-            lists = await client.get_shopping_lists()
+            lists = await client.get_lists()
         except ListappError:
             return self.async_abort(reason="cannot_connect")
         known = {sl.id for sl in lists}

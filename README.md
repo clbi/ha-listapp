@@ -3,8 +3,9 @@
 [![Validera](https://github.com/clbi/ha-listapp/actions/workflows/validate.yml/badge.svg)](https://github.com/clbi/ha-listapp/actions/workflows/validate.yml)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 
-Visa och jobba med dina handlingslistor från [Listapp](https://listapp-black.vercel.app/)
-i Home Assistant.
+Visa och jobba med dina handlingslistor och att göra-listor från
+[Listapp](https://listapp-black.vercel.app/) i Home Assistant. Önskelistor visas
+aldrig, så du ser inte vad andra har bockat av.
 
 ## Installation
 
@@ -21,14 +22,15 @@ Kopiera `custom_components/listapp` till `config/custom_components/` och starta 
 ## Kom igång
 
 1. **Inställningar → Enheter och tjänster → Lägg till integration → Listapp**.
-2. Ange e-postadressen du använder i Listapp. Du får en sexsiffrig kod via e-post.
-3. Skriv in koden och välj vilka handlingslistor som ska synas.
+2. Ange e-post och lösenord som du använder i Listapp. Har du inget lösenord kan du
+   lämna fältet tomt, då får du en sexsiffrig kod via e-post i stället.
+3. Välj vilka handlingslistor och att göra-listor som ska synas.
 
 Du kan byta listor senare under integrationens **Konfigurera**.
 
 ## Vad du får
 
-Varje vald handlingslista blir en att göra-lista (`todo.*`) som syns under
+Varje vald lista blir en att göra-lista (`todo.*`) som syns under
 **Att göra** i sidomenyn och fungerar med HA:s inbyggda att göra-kort och
 tjänsterna `todo.add_item`, `todo.update_item`, `todo.remove_item` och
 `todo.remove_completed_items`.
@@ -37,6 +39,9 @@ tjänsterna `todo.add_item`, `todo.update_item`, `todo.remove_item` och
 - Dra varor i en annan ordning; ordningen är densamma som i appen.
 - Ändringar du gör i HA skickas direkt. Ändringar från appen syns i HA inom 30 sekunder.
 - Tas listan bort i appen, eller lämnar du den, blir entiteten otillgänglig.
+- Entiteten har attributet `list_kind` (`shopping` eller `todo`). I att göra-listor
+  finns även `assignees`, med namnet på den som varje tilldelad uppgift är given
+  till. Kortet visar namnet under uppgiften. Tilldelning görs i appen.
 
 ## Dashboardkort
 
@@ -49,7 +54,7 @@ title: Handla
 ```
 
 Kortet visar alla dina Listapp-listor med flikar för att byta lista, ett fält för
-att lägga till varor, avbockning med ett tryck och en knapp som tar bort allt
+att lägga till varor eller uppgifter, avbockning med ett tryck och en knapp som tar bort allt
 avbockat.
 
 | Inställning | Standard | Vad den gör |
@@ -64,8 +69,11 @@ Ser du inte kortet direkt efter installationen, ladda om sidan i webbläsaren.
 
 Integrationen pratar direkt med Listapps Supabase-backend som den inloggade
 användaren, så samma regler gäller som i appen: du ser bara listor du äger eller är
-medlem i. Home Assistant sparar bara en refresh-token, aldrig något lösenord.
-Går inloggningen ut ber Home Assistant dig logga in igen med en ny kod.
+medlem i. Home Assistant sparar bara en refresh-token, aldrig ditt lösenord.
+
+Byter du lösenord i appen loggas alla andra inloggningar ut, även Home Assistant.
+Då ber Home Assistant dig logga in igen (under **Inställningar**): ange det nya
+lösenordet, eller lämna fältet tomt för att få en kod via e-post.
 
 ## Utveckling
 

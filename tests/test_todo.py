@@ -79,6 +79,8 @@ async def test_entity_and_items(hass, aioclient_mock, setup) -> None:
     assert state is not None, hass.states.async_entity_ids("todo")
     assert state.state == "2"  # två som inte är avbockade
     assert state.attributes["friendly_name"] == "Listapp (claes@example.com) Coop"
+    assert state.attributes["list_kind"] == "shopping"
+    assert "assignees" not in state.attributes
     items = await get_items(hass)
     assert [(i["summary"], i["status"]) for i in items] == [
         ("Mjölk", "needs_action"), ("Bröd", "completed"), ("Ost", "needs_action"),
@@ -185,3 +187,39 @@ async def test_write_error_is_shown(hass, aioclient_mock, setup) -> None:
         await hass.services.async_call(
             TODO_DOMAIN, "add_item", {"item": "Smör"}, target={"entity_id": ENTITY}, blocking=True
         )
+
+
+TODO_LIST = "cccccccc-0000-0000-0000-000000000003"
+TODO_ENTITY = "todo.listapp_claes_example_com_stada"
+
+
+async def test_todo_list_with_assignees(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=USER_ID, title="claes@example.com",
+        data={CONF_EMAIL: "claes@example.com", CONF_USER_ID: USER_ID, CONF_REFRESH_TOKEN: "r1"},
+        options={CONF_LISTS: [TODO_LIST]},
+    )
+    entry.add_to_hass(hass)
+    aioclient_mock.post(f"{AUTH}/token?grant_type=refresh_token", json=token_response())
+    aioclient_mock.get(
+        f"{REST}/lists",
+        json=[*LISTS, {"id": TODO_LIST, "title": "Städa", "kind": "todo"}],
+    )
+    aioclient_mock.get(
+        f"{REST}/items",
+        json=[
+            {**row("t1", "Dammsuga", 1000, list_id=TODO_LIST), "assigned_to": USER_ID},
+            row("t2", "Diska", 2000, list_id=TODO_LIST),
+        ],
+    )
+    aioclient_mock.post(
+        f"{REST}/rpc/list_people", json=[{"user_id": USER_ID, "name": "Claes", "is_owner": True}]
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get(TODO_ENTITY)
+    assert state is not None, hass.states.async_entity_ids("todo")
+    assert state.state == "2"
+    assert state.attributes["list_kind"] == "todo"
+    assert state.attributes["assignees"] == {"t1": "Claes"}

@@ -1,10 +1,10 @@
-"""Handlingslistor som att göra-listor."""
+"""Handlingslistor och att göra-listor från Listapp som att göra-listor i HA."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable
 from dataclasses import replace
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from homeassistant.components.todo import (
     TodoItem,
@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import ListappConfigEntry
-from .api import Item, ListappAuthError, ListappError
+from .api import KIND_SHOPPING, Item, ListappAuthError, ListappError
 from .const import CONF_EMAIL, CONF_USER_ID, DOMAIN
 from .coordinator import ListappCoordinator
 
@@ -38,7 +38,7 @@ async def async_setup_entry(
     entry: ListappConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """En entitet per vald handlingslista."""
+    """En entitet per vald lista."""
     coordinator = entry.runtime_data
     async_add_entities(
         ListappTodoList(coordinator, entry, list_id) for list_id in coordinator.list_ids
@@ -55,7 +55,7 @@ def _to_todo(item: Item) -> TodoItem:
 
 
 class ListappTodoList(CoordinatorEntity[ListappCoordinator], TodoListEntity):
-    """En handlingslista i Listapp."""
+    """En handlingslista eller att göra-lista i Listapp."""
 
     _attr_has_entity_name = True
     _attr_supported_features = (
@@ -79,12 +79,29 @@ class ListappTodoList(CoordinatorEntity[ListappCoordinator], TodoListEntity):
             manufacturer="Listapp",
             entry_type=DeviceEntryType.SERVICE,
         )
-        self._attr_extra_state_attributes = {"list_id": list_id}
 
     @property
     def name(self) -> str | None:
         """Listans namn som det heter i appen."""
         return self.coordinator.data.titles.get(self._list_id, "Listapp")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Listans id och typ, och vem uppgifterna i en att göra-lista är tilldelade."""
+        data = self.coordinator.data
+        attrs: dict[str, Any] = {
+            "list_id": self._list_id,
+            "list_kind": data.kinds.get(self._list_id, KIND_SHOPPING),
+        }
+        people = data.people.get(self._list_id)
+        if people is not None:
+            # uid -> namn, för kortet. Bara uppgifter som är tilldelade någon.
+            attrs["assignees"] = {
+                i.id: people.get(i.assigned_to, "")
+                for i in self._items
+                if i.assigned_to
+            }
+        return attrs
 
     @property
     def available(self) -> bool:
@@ -119,7 +136,7 @@ class ListappTodoList(CoordinatorEntity[ListappCoordinator], TodoListEntity):
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Lägg till en vara."""
         if not item.summary or not item.summary.strip():
-            raise HomeAssistantError("Varan måste ha ett namn")
+            raise HomeAssistantError("Det måste finnas ett namn")
         created = await self._call(
             self.coordinator.client.add_item(self._list_id, item.summary, item.description)
         )

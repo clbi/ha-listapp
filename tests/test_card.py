@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from unittest.mock import AsyncMock, MagicMock
 
 from homeassistant.core import HomeAssistant
@@ -23,7 +24,8 @@ async def test_card_is_registered(hass: HomeAssistant, monkeypatch) -> None:
     (config,) = hass.http.async_register_static_paths.call_args.args[0]
     assert config.url_path == CARD_URL
     assert config.path == str(CARD_FILE)
-    assert added == [f"{CARD_URL}?v=0.2.0"]
+    card_hash = hashlib.sha256(CARD_FILE.read_bytes()).hexdigest()[:12]
+    assert added == [f"{CARD_URL}?v={card_hash}"]
     assert CARD_FILE.is_file()
 
 

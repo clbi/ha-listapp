@@ -13,7 +13,11 @@
  *   show_completed: true
  */
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.2";
+
+// Väntetid före nytt försök när prenumerationen misslyckas (ms), dubblas upp till taket.
+const RETRY_MIN = 2000;
+const RETRY_MAX = 30000;
 
 const TEXT = {
   sv: {
@@ -72,6 +76,9 @@ class ListappCard extends HTMLElement {
     this._unsub = null;
     this._error = "";
     this._draft = "";
+    this._retryTimer = null;
+    this._retryDelay = RETRY_MIN;
+    this._wasAvailable = false;
   }
 
   static getStubConfig() {
@@ -101,17 +108,41 @@ class ListappCard extends HTMLElement {
     if (!this._active || !entities.includes(this._active)) {
       this._active = entities[0] ?? null;
     }
-    this._subscribe();
-    if (first) this._render();
+    // Efter en omstart eller omladdning av integrationen försvinner listan en stund.
+    // Prenumerationen på den gamla entiteten tystnar då, så börja om när den är tillbaka.
+    const available = this._isAvailable();
+    const cameBack = available && !this._wasAvailable;
+    this._wasAvailable = available;
+    if (cameBack && !first) this._resubscribe();
+    else this._subscribe();
+    if (first || cameBack || !available) this._render();
     else this._renderHeader();
   }
 
   connectedCallback() {
     this._subscribe();
+    document.addEventListener("visibilitychange", this._onVisible);
   }
 
   disconnectedCallback() {
+    document.removeEventListener("visibilitychange", this._onVisible);
     this._unsubscribe();
+  }
+
+  // När fliken eller appen visas igen efter att ha legat i bakgrunden hämtas listan på nytt,
+  // ifall uppdateringar har missats medan anslutningen sov.
+  _onVisible = () => {
+    if (document.visibilityState === "visible") this._resubscribe();
+  };
+
+  _isAvailable() {
+    const state = this._active ? this._hass?.states?.[this._active]?.state : undefined;
+    return state !== undefined && state !== "unavailable";
+  }
+
+  _resubscribe() {
+    this._unsubscribe();
+    this._subscribe();
   }
 
   get _t() {
@@ -128,6 +159,8 @@ class ListappCard extends HTMLElement {
   }
 
   _unsubscribe() {
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
     if (this._unsub) {
       this._unsub.then((unsub) => unsub()).catch(() => {});
     }
@@ -138,6 +171,8 @@ class ListappCard extends HTMLElement {
   _subscribe() {
     if (!this._hass || !this.isConnected) return;
     if (this._subscribed === this._active) return;
+    // Ett nytt försök är redan planerat; vänta på det i stället för att försöka vid varje uppdatering.
+    if (this._retryTimer && this._retryFor === this._active) return;
     this._unsubscribe();
     this._items = [];
     if (!this._active) {
@@ -146,17 +181,30 @@ class ListappCard extends HTMLElement {
     }
     const entityId = this._active;
     this._subscribed = entityId;
-    this._unsub = this._hass.connection.subscribeMessage(
+    const unsub = this._hass.connection.subscribeMessage(
       (msg) => {
         if (this._subscribed !== entityId) return;
+        this._retryDelay = RETRY_MIN;
         this._items = msg.items ?? [];
         this._render();
       },
       { type: "todo/item/subscribe", entity_id: entityId },
     );
-    this._unsub.catch(() => {
+    this._unsub = unsub;
+    unsub.catch(() => {
+      // Till exempel när Home Assistant startar och listan inte har laddats än.
+      // Försök igen i stället för att visa en tom lista tills sidan laddas om.
+      if (this._unsub !== unsub) return;
+      this._unsub = null;
+      this._subscribed = null;
       this._items = [];
       this._render();
+      this._retryFor = entityId;
+      this._retryTimer = setTimeout(() => {
+        this._retryTimer = null;
+        this._subscribe();
+      }, this._retryDelay);
+      this._retryDelay = Math.min(this._retryDelay * 2, RETRY_MAX);
     });
   }
 
@@ -174,6 +222,7 @@ class ListappCard extends HTMLElement {
     if (entityId === this._active) return;
     this._active = entityId;
     this._error = "";
+    this._retryDelay = RETRY_MIN;
     this._subscribe();
     this._render();
   }

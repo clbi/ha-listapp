@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from homeassistant.config_entries import ConfigEntry
@@ -10,7 +11,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.loader import async_get_integration
 
 from .api import ListappClient, Session
 from .const import CARD_URL, CONF_REFRESH_TOKEN, DOMAIN, SUPABASE_KEY, SUPABASE_URL
@@ -33,13 +33,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     from homeassistant.components.frontend import add_extra_js_url  # noqa: PLC0415
     from homeassistant.components.http import StaticPathConfig  # noqa: PLC0415
 
-    integration = await async_get_integration(hass, DOMAIN)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
     )
-    # Versionen i adressen gör att webbläsaren hämtar kortet på nytt efter en uppdatering.
-    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    # Filens innehåll i adressen gör att webbläsare och appar hämtar kortet på nytt så fort
+    # det har ändrats, även om versionsnumret inte har det. Ingen cache behöver tömmas.
+    card_hash = await hass.async_add_executor_job(_file_hash, CARD_FILE)
+    add_extra_js_url(hass, f"{CARD_URL}?v={card_hash}")
     return True
+
+
+def _file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ListappConfigEntry) -> bool:

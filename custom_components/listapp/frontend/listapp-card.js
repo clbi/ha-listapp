@@ -13,7 +13,7 @@
  *   show_completed: true
  */
 
-const VERSION = "0.2.2";
+const VERSION = "0.3.0";
 
 // Väntetid före nytt försök när prenumerationen misslyckas (ms), dubblas upp till taket.
 const RETRY_MIN = 2000;

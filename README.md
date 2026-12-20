@@ -67,9 +67,15 @@ Ser du inte kortet direkt efter installationen, ladda om sidan i webbläsaren.
 
 ## Hur det fungerar
 
-Integrationen pratar direkt med Listapps Supabase-backend som den inloggade
-användaren, så samma regler gäller som i appen: du ser bara listor du äger eller är
-medlem i. Home Assistant sparar bara en refresh-token, aldrig ditt lösenord.
+Integrationen loggar in via Listapps egen inloggning och läser och ändrar listorna
+som den inloggade användaren, så samma regler gäller som i appen: du ser bara listor
+du äger eller är medlem i. Home Assistant sparar bara en refresh-token, aldrig ditt
+lösenord.
+
+Från version 0.3 loggar integrationen in via appen i stället för direkt mot
+Supabase. Har du en äldre version inloggad flyttas inloggningen över automatiskt
+när du uppdaterar, så du behöver inte logga in igen. Uppdatera innan Listapp
+lämnar Supabase helt; annars får du logga in en gång till.
 
 Byter du lösenord i appen loggas alla andra inloggningar ut, även Home Assistant.
 Då ber Home Assistant dig logga in igen (under **Inställningar**): ange det nya

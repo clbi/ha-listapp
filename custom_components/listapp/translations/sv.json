@@ -35,7 +35,6 @@
       "cannot_connect": "Det gick inte att nå Listapp. Försök igen om en stund.",
       "invalid_auth": "Inloggningen misslyckades.",
       "invalid_code": "Koden är fel eller har gått ut.",
-      "no_account": "Det finns inget Listapp-konto för den här e-postadressen. Skapa ett i appen först.",
       "rate_limited": "För många försök. Vänta en minut och försök igen.",
       "unknown": "Oväntat fel.",
       "invalid_password": "Fel e-post eller lösenord."

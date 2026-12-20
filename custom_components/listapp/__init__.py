@@ -8,12 +8,28 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
-from .api import ListappClient, Session
-from .const import CARD_URL, CONF_REFRESH_TOKEN, DOMAIN, SUPABASE_KEY, SUPABASE_URL
+from .api import (
+    ListappAuth,
+    ListappAuthError,
+    ListappClient,
+    ListappError,
+    Session,
+)
+from .const import (
+    APP_URL,
+    AUTH_APP,
+    CARD_URL,
+    CONF_AUTH,
+    CONF_REFRESH_TOKEN,
+    DATA_KEY,
+    DATA_URL,
+    DOMAIN,
+)
 from .coordinator import ListappCoordinator
 
 PLATFORMS: list[Platform] = [Platform.TODO]
@@ -49,22 +65,43 @@ def _file_hash(path: Path) -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ListappConfigEntry) -> bool:
     """Logga in med den sparade refresh-token."""
+    http = async_get_clientsession(hass)
+    auth = ListappAuth(http, APP_URL)
 
     def save_token(login: Session) -> None:
-        # Supabase byter refresh-token vid varje förnyelse. Spara den nya direkt,
+        # Refresh-token byts vid varje förnyelse. Spara den nya direkt,
         # annars är inloggningen borta efter en omstart.
-        if entry.data.get(CONF_REFRESH_TOKEN) != login.refresh_token:
+        if (
+            entry.data.get(CONF_REFRESH_TOKEN) != login.refresh_token
+            or entry.data.get(CONF_AUTH) != AUTH_APP
+        ):
             hass.config_entries.async_update_entry(
-                entry, data={**entry.data, CONF_REFRESH_TOKEN: login.refresh_token}
+                entry,
+                data={**entry.data, CONF_REFRESH_TOKEN: login.refresh_token, CONF_AUTH: AUTH_APP},
             )
 
-    client = ListappClient(
-        async_get_clientsession(hass),
-        SUPABASE_URL,
-        SUPABASE_KEY,
-        entry.data[CONF_REFRESH_TOKEN],
-        on_token_update=save_token,
-    )
+    if entry.data.get(CONF_AUTH) != AUTH_APP:
+        # Inloggad med en äldre version (via Supabase Auth): byt till appens egen
+        # inloggning utan att man behöver logga in igen.
+        try:
+            login = await auth.bridge(entry.data[CONF_REFRESH_TOKEN])
+        except ListappAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except ListappError as err:
+            raise ConfigEntryNotReady(str(err)) from err
+        save_token(login)
+        client = ListappClient.from_session(
+            http, auth, DATA_URL, DATA_KEY, login, on_token_update=save_token
+        )
+    else:
+        client = ListappClient(
+            http,
+            auth,
+            DATA_URL,
+            DATA_KEY,
+            entry.data[CONF_REFRESH_TOKEN],
+            on_token_update=save_token,
+        )
     coordinator = ListappCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
 

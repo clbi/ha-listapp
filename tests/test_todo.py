@@ -15,6 +15,8 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.listapp.const import (
+    AUTH_APP,
+    CONF_AUTH,
     CONF_EMAIL,
     CONF_LISTS,
     CONF_REFRESH_TOKEN,
@@ -22,7 +24,7 @@ from custom_components.listapp.const import (
     DOMAIN,
 )
 
-from .conftest import AUTH, LIST_A, LIST_B, LISTS, REST, USER_ID, token_response
+from .conftest import LIST_A, LISTS, REFRESH_URL, REST, USER_ID, token_response
 
 ENTITY = "todo.listapp_claes_example_com_coop"
 
@@ -46,11 +48,11 @@ def items() -> list[dict]:
 async def setup(hass: HomeAssistant, aioclient_mock, items):
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=USER_ID, title="claes@example.com",
-        data={CONF_EMAIL: "claes@example.com", CONF_USER_ID: USER_ID, CONF_REFRESH_TOKEN: "r1"},
+        data={CONF_EMAIL: "claes@example.com", CONF_USER_ID: USER_ID, CONF_REFRESH_TOKEN: "r1", CONF_AUTH: AUTH_APP},
         options={CONF_LISTS: [LIST_A]},
     )
     entry.add_to_hass(hass)
-    aioclient_mock.post(f"{AUTH}/token?grant_type=refresh_token", json=token_response())
+    aioclient_mock.post(REFRESH_URL, json=token_response())
     aioclient_mock.get(f"{REST}/lists", json=LISTS)
     aioclient_mock.get(f"{REST}/items", json=items)
     aioclient_mock.post(f"{REST}/items", json=[row("i4", "Smör", 400)])
@@ -196,11 +198,11 @@ TODO_ENTITY = "todo.listapp_claes_example_com_stada"
 async def test_todo_list_with_assignees(hass: HomeAssistant, aioclient_mock) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=USER_ID, title="claes@example.com",
-        data={CONF_EMAIL: "claes@example.com", CONF_USER_ID: USER_ID, CONF_REFRESH_TOKEN: "r1"},
+        data={CONF_EMAIL: "claes@example.com", CONF_USER_ID: USER_ID, CONF_REFRESH_TOKEN: "r1", CONF_AUTH: AUTH_APP},
         options={CONF_LISTS: [TODO_LIST]},
     )
     entry.add_to_hass(hass)
-    aioclient_mock.post(f"{AUTH}/token?grant_type=refresh_token", json=token_response())
+    aioclient_mock.post(REFRESH_URL, json=token_response())
     aioclient_mock.get(
         f"{REST}/lists",
         json=[*LISTS, {"id": TODO_LIST, "title": "Städa", "kind": "todo"}],

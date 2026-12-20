@@ -36,20 +36,22 @@ from .api import (
     ListappInvalidCodeError,
     ListappInvalidPasswordError,
     ListappList,
-    ListappNoAccountError,
     ListappRateLimitError,
     Session,
 )
 from .const import (
+    AUTH_APP,
+    CONF_AUTH,
     CONF_CODE,
     CONF_EMAIL,
     CONF_LISTS,
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
     CONF_USER_ID,
+    APP_URL,
+    DATA_KEY,
+    DATA_URL,
     DOMAIN,
-    SUPABASE_KEY,
-    SUPABASE_URL,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -79,8 +81,6 @@ CODE_SCHEMA = vol.Schema(
 def _error_key(err: ListappError) -> str:
     if isinstance(err, ListappRateLimitError):
         return "rate_limited"
-    if isinstance(err, ListappNoAccountError):
-        return "no_account"
     if isinstance(err, ListappInvalidPasswordError):
         return "invalid_password"
     if isinstance(err, ListappInvalidCodeError):
@@ -119,7 +119,7 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
         self._lists: list[ListappList] = []
 
     def _auth(self) -> ListappAuth:
-        return ListappAuth(async_get_clientsession(self.hass), SUPABASE_URL, SUPABASE_KEY)
+        return ListappAuth(async_get_clientsession(self.hass), APP_URL)
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -195,7 +195,7 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
         """Inloggningen gick igenom: hämta listorna, eller spara ny token vid reauth."""
         self._login = login
         client = ListappClient.from_session(
-            async_get_clientsession(self.hass), SUPABASE_URL, SUPABASE_KEY, login
+            async_get_clientsession(self.hass), self._auth(), DATA_URL, DATA_KEY, login
         )
         self._lists = await client.get_lists()
         await self.async_set_unique_id(login.user_id)
@@ -203,7 +203,7 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_mismatch(reason="wrong_account")
             return self.async_update_reload_and_abort(
                 self._get_reauth_entry(),
-                data_updates={CONF_REFRESH_TOKEN: client.refresh_token},
+                data_updates={CONF_REFRESH_TOKEN: client.refresh_token, CONF_AUTH: AUTH_APP},
             )
         self._abort_if_unique_id_configured()
         return await self.async_step_lists()
@@ -222,6 +222,7 @@ class ListappConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_EMAIL: self._login.email or self._email,
                     CONF_USER_ID: self._login.user_id,
                     CONF_REFRESH_TOKEN: self._login.refresh_token,
+                    CONF_AUTH: AUTH_APP,
                 },
                 options={CONF_LISTS: user_input.get(CONF_LISTS, [])},
             )

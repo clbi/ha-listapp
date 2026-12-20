@@ -35,7 +35,6 @@
       "cannot_connect": "Could not reach Listapp. Try again in a moment.",
       "invalid_auth": "Login failed.",
       "invalid_code": "The code is wrong or has expired.",
-      "no_account": "There is no Listapp account for this email address. Create one in the app first.",
       "rate_limited": "Too many attempts. Wait a minute and try again.",
       "unknown": "Unexpected error.",
       "invalid_password": "Wrong email or password."

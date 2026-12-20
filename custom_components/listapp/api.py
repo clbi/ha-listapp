@@ -1,7 +1,7 @@
-"""Klient för Listapps Supabase-backend.
+"""Klient för Listapp.
 
-Integrationen pratar direkt med Supabase: GoTrue för inloggning och PostgREST för
-data. Allt går som den inloggade användaren, så databasens regler (RLS) gäller
+Inloggningen går via appens egen inloggning (``/api/auth``) och datan via databasens
+REST-gränssnitt (PostgREST). Allt går som den inloggade användaren, så databasens regler (RLS) gäller
 precis som i appen. Klienten känner till handlingslistor och att göra-listor;
 önskelistor hämtas aldrig, så inga avbockningar i dem kan läcka till ägaren.
 """
@@ -43,10 +43,6 @@ class ListappInvalidCodeError(ListappAuthError):
 
 class ListappInvalidPasswordError(ListappAuthError):
     """Fel e-post eller lösenord."""
-
-
-class ListappNoAccountError(ListappAuthError):
-    """Det finns inget Listapp-konto för e-postadressen."""
 
 
 class ListappRateLimitError(ListappError):
@@ -103,17 +99,16 @@ def _item_from(row: dict[str, Any]) -> Item:
     )
 
 
-def _error_text(data: Any) -> str:
-    """Slå ihop felkod och meddelande från GoTrue till en sträng."""
+def _error_parts(data: Any) -> tuple[str, str]:
+    """Felkod och meddelande från appens svar ({"error": ..., "code": ...})."""
     if isinstance(data, dict):
-        parts = [
-            str(data[k])
-            for k in ("error_code", "error", "msg", "message", "error_description")
-            if isinstance(data.get(k), str)
-        ]
-        if parts:
-            return " ".join(parts)
-    return str(data)
+        code = data.get("code")
+        message = data.get("error")
+        return (
+            code if isinstance(code, str) else "",
+            message if isinstance(message, str) else str(data),
+        )
+    return "", str(data)
 
 
 def _session_from(data: dict[str, Any]) -> Session:
@@ -128,70 +123,74 @@ def _session_from(data: dict[str, Any]) -> Session:
 
 
 class ListappAuth:
-    """Inloggning med lösenord eller engångskod via e-post (Supabase GoTrue)."""
+    """Inloggning med lösenord eller engångskod via e-post, mot Listapps egen inloggning.
 
-    def __init__(self, session: aiohttp.ClientSession, url: str, key: str) -> None:
+    Appen (``/api/auth``) ger samma slags token som Supabase gjorde, så databasen
+    godtar dem både medan den ligger hos Supabase och efter en flytt.
+    """
+
+    def __init__(self, session: aiohttp.ClientSession, app_url: str) -> None:
         self._session = session
-        self._url = url.rstrip("/")
-        self._key = key
+        self._url = app_url.rstrip("/")
 
-    async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _post(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             async with self._session.post(
-                f"{self._url}/auth/v1/{path}",
+                f"{self._url}/api/auth",
+                params={"action": action},
                 json=payload,
-                headers={"apikey": self._key},
                 timeout=REQUEST_TIMEOUT,
             ) as resp:
                 try:
                     data = await resp.json(content_type=None)
                 except ValueError:
                     data = await resp.text()
-                if resp.status < 400:
+                if resp.status < 400 and isinstance(data, dict):
                     return data
+                status = resp.status
         except (aiohttp.ClientError, TimeoutError) as err:
             raise ListappConnectionError(str(err)) from err
 
-        text = _error_text(data).lower()
-        if "invalid_credentials" in text or "invalid login credentials" in text:
+        code, message = _error_parts(data)
+        text = f"{status} {code}: {message}".strip()
+        if code == "invalid_credentials":
             raise ListappInvalidPasswordError(text)
-        if resp.status == 429 or "rate_limit" in text or "rate limit" in text:
-            raise ListappRateLimitError(text)
-        if "signups not allowed" in text or "otp_disabled" in text or "user_not_found" in text:
-            raise ListappNoAccountError(text)
-        if "expired" in text or ("invalid" in text and "otp" in text):
+        if code == "invalid_code":
             raise ListappInvalidCodeError(text)
-        if resp.status in (400, 401, 403, 422):
+        if status == 429:
+            raise ListappRateLimitError(text)
+        if status in (400, 401, 403):
             raise ListappAuthError(text)
-        raise ListappConnectionError(f"{resp.status}: {text}")
+        # 404 (appen har inte egen inloggning än), 5xx m.m.: försök igen senare.
+        raise ListappConnectionError(text)
 
     async def sign_in_password(self, email: str, password: str) -> Session:
         """Logga in med e-post och lösenord, som i appen."""
-        data = await self._post(
-            "token?grant_type=password", {"email": email.strip(), "password": password}
-        )
+        data = await self._post("login", {"email": email.strip(), "password": password})
         return _session_from(data)
 
     async def request_code(self, email: str) -> None:
-        """Skicka en engångskod till e-postadressen. Skapar inget nytt konto."""
-        await self._post("otp", {"email": email.strip(), "create_user": False})
+        """Skicka en engångskod till e-postadressen."""
+        await self._post("send-code", {"email": email.strip()})
 
     async def verify_code(self, email: str, code: str) -> Session:
         """Byt koden mot en inloggning."""
         data = await self._post(
-            "verify", {"type": "email", "email": email.strip(), "token": code.strip()}
+            "verify-code", {"email": email.strip(), "code": code.strip()}
         )
         return _session_from(data)
 
     async def refresh(self, refresh_token: str) -> Session:
-        """Hämta ny åtkomsttoken. Supabase byter ut refresh-token varje gång."""
-        try:
-            data = await self._post(
-                "token?grant_type=refresh_token", {"refresh_token": refresh_token}
-            )
-        except ListappInvalidCodeError as err:
-            # En ogiltig eller utgången refresh-token betyder att man måste logga in igen.
-            raise ListappAuthError(str(err)) from err
+        """Hämta ny åtkomsttoken. Refresh-token byts ut varje gång."""
+        data = await self._post("refresh", {"refresh_token": refresh_token})
+        return _session_from(data)
+
+    async def bridge(self, supabase_refresh_token: str) -> Session:
+        """Byt en inloggning från Supabase Auth (version 0.2 och äldre) mot en egen.
+
+        Fungerar så länge Supabase Auth finns kvar. Annars får man logga in igen.
+        """
+        data = await self._post("bridge", {"refresh_token": supabase_refresh_token})
         return _session_from(data)
 
 
@@ -204,6 +203,7 @@ class ListappClient:
     def __init__(
         self,
         session: aiohttp.ClientSession,
+        auth: ListappAuth,
         url: str,
         key: str,
         refresh_token: str,
@@ -215,7 +215,7 @@ class ListappClient:
         self._session = session
         self._url = url.rstrip("/")
         self._key = key
-        self._auth = ListappAuth(session, url, key)
+        self._auth = auth
         self._refresh_token = refresh_token
         self._access_token = access_token
         self._expires_at = expires_at
@@ -226,6 +226,7 @@ class ListappClient:
     def from_session(
         cls,
         http: aiohttp.ClientSession,
+        auth: ListappAuth,
         url: str,
         key: str,
         login: Session,
@@ -234,6 +235,7 @@ class ListappClient:
         """Skapa en klient direkt efter inloggning."""
         return cls(
             http,
+            auth,
             url,
             key,
             login.refresh_token,
